@@ -1595,7 +1595,9 @@ if(!HEADLESS){
   function tryDraw(e){ const r=draw(s,e); if (r.ok){ blip(r.got?880:440, r.got?0.18:0.06); if (r.got) say(s, r.got===2?'Two squares! Go again':'Square! Go again', 1400); }
     else if (r.err){ say(s,r.err,1600); blip(160,0.12); } }
   let down=false;
-  cv.addEventListener('pointerdown', e=>{ e.preventDefault(); if (!canAct()) return; down=true; try{ cv.setPointerCapture(e.pointerId); }catch(_){}
+  cv.addEventListener('pointerdown', e=>{ e.preventDefault(); if (!canAct()) return; down=true;
+    /* the page's first frames run before the shared layer holds the game: the first touch starts a full 0:30 */
+    if (s.moves===0 && s.moveLeft<MOVE_MS) s.moveLeft=MOVE_MS; try{ cv.setPointerCapture(e.pointerId); }catch(_){}
     const p=toGame(e); ui.held=nearest(p.x,p.y); });
   cv.addEventListener('pointermove', e=>{ const p=toGame(e);
     if (down){ if (canAct()) ui.held=nearest(p.x,p.y); return; }
