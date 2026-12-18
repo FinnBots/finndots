@@ -1508,7 +1508,8 @@ if(!HEADLESS){
     document.getElementById('overTitle').textContent=verdict();
     document.getElementById('oScore').textContent=String(s.score);
     document.getElementById('oBoxes').textContent=s.you+' to '+s.bot;
-    document.getElementById('oLevel').textContent=isDuo(s) ? 'not playing (2 players)' : LEVELS[s.level].name;
+    const lv=document.getElementById('oLevel'); lv.textContent=isDuo(s) ? '2 players' : LEVELS[s.level].name;
+    if (lv.previousSibling) lv.previousSibling.textContent=isDuo(s) ? 'Game ' : 'Bot 2969 ';   // in 2 PLAYERS Bot 2969 IS player 1: never "not playing"
     document.getElementById('oTime').textContent=mmss(s.timeMs);
     overO.classList.add('show'); document.getElementById('retryBtn').focus(); }
   document.getElementById('retryBtn').onclick=restart;
