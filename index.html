@@ -110,6 +110,10 @@
   .levels .ctl.on{background:var(--electric);color:#fff}
   /* a phone held sideways: the board is centred and the four buttons stand in a column to its left, clear of it */
   @media (orientation:landscape) and (max-height:500px){ .controls.levels{flex-direction:column;justify-content:center;align-items:flex-start;gap:8px;padding-left:14px} .levels .ctl{flex:0 0 auto;width:128px;max-width:none;height:42px} }
+  /* 22 Dec 2026: the board size sits on its own row on an upright phone, beside the levels everywhere else */
+  .levels .sizes{display:flex;gap:10px;flex:0 1 260px;min-width:0} .levels .sizes .ctl{border:2px solid var(--electric)}
+  @media (max-width:640px) and (orientation:portrait){ .controls.levels{flex-wrap:wrap;gap:8px} .levels>.ctl{flex:1 1 20%} .levels .sizes{flex:1 1 100%;justify-content:center} .levels .ctl{height:44px} }
+  @media (orientation:landscape) and (max-height:500px){ .controls.levels[class]{display:grid;grid-template-columns:repeat(2,124px);align-content:center;justify-content:end;gap:8px;padding:60px 8px 0 0} .levels .sizes{display:contents} .levels .ctl{width:124px;height:42px} }
   /* ===== ORIENTATION-AWARE PLAY AREA (JS adds body.is-portrait / .is-landscape from the canvas aspect) =====
      LANDSCAPE games are width-bound → the 1400px .wrap already grows them; nothing extra needed.
      PORTRAIT games are height-bound → the ONLY way to enlarge the canvas is to reclaim vertical chrome,
@@ -1225,6 +1229,10 @@ body:not(.mode-paid) .app .facts{ display:block !important; }
       <button class="ctl" id="lv1" type="button" aria-pressed="false" aria-label="New game, Bot 2969 plays medium">MEDIUM</button>
       <button class="ctl" id="lv2" type="button" aria-pressed="false" aria-label="New game, Bot 2969 plays hard">HARD</button>
       <button class="ctl" id="lv3" type="button" aria-pressed="false" aria-label="New game for two players on this device">2 PLAYERS</button>
+      <span class="sizes" role="group" aria-label="Board size">
+        <button class="ctl" id="szQuick" type="button" aria-pressed="false" aria-label="New game on the quick board, 25 squares">QUICK BOARD</button>
+        <button class="ctl" id="szFull" type="button" aria-pressed="true" aria-label="New game on the full board, 81 squares">FULL BOARD</button>
+      </span>
     </div>
 
     <footer class="foot">
@@ -1245,7 +1253,7 @@ body:not(.mode-paid) .app .facts{ display:block !important; }
         <li>Take turns with <b>Bot 2969</b>, or with a friend on <b>2 PLAYERS</b>. On your go, <b>tap between two dots</b> to draw a line (across or down).</li>
         <li>Draw the <b>fourth side of a square</b> and it is yours, and you <b>go again</b>.</li>
         <li>Careful: drawing a square's <b>third side</b> lets Bot 2969 take it.</li>
-        <li>When every line is drawn, <b>most squares wins</b>. 81 squares, so there is never a tie.</li>
+        <li>When every line is drawn, <b>most squares wins</b>. 81 squares on the FULL board, 25 on the QUICK one, so there is never a tie.</li>
         <li>Pick <b>EASY, MEDIUM or HARD</b> for Bot 2969, or <b>2 PLAYERS</b>, under the board. 10 points a square, plus 100, 200 or 300 for beating the Bot. 0:30 a go.</li>
       </ul>
       <p class="safe">Free play never touches a wallet, never asks for a seed phrase, and never moves a Bot.</p>
@@ -1294,9 +1302,9 @@ body:not(.mode-paid) .app .facts{ display:block !important; }
 /* ==========================================================================
    Finndots — FinnBots.  ENGINE (Free gameplay).
    The Founder's own game (16 Dec 2026): dots and squares on a 10x10 grid of
-   dots, you against Bot 2969. Take turns drawing a line between two dots; the
+   dots (or a QUICK board of 6x6 dots, Founder 22 Dec 2026: "Yes add shorter board option"), you against Bot 2969. Take turns drawing a line between two dots; the
    line that closes a square's fourth side captures it and you go again; most
-   squares wins. 81 squares, so never a tie. Rules: BRIEF-finndots.md.
+   squares wins. 81 squares (25 on QUICK), both odd, so never a tie. Rules: BRIEF-finndots.md.
    Contract kept for the wallet/leaderboard layer:
      - export { newRun, stepGame, … } (headless) for the gates; a no-input run
        ends by FORFEIT after FORFEIT_TIMEOUTS move clocks run out (phase 'dead').
@@ -1310,8 +1318,6 @@ const CFG = { name:'Finndots', memoNS:'FDOT', chassis:'sink-leaderboard',
               subdomain:'finndots.finnstergram.com', port:9048, hero:2969, accent:'#f2a03d', entryOIL:25, scorePost:1 };
 
 /* ---- RULES ---------------------------------------------------------------- */
-const DOTS = 10, N = DOTS-1, BOXES = N*N;          // 10x10 dots → 9x9 = 81 squares
-const HE = DOTS*N, EDGES = 2*HE;                   // 90 across + 90 down = 180 lines
 const YOU = 1, BOT = 2;
 const MOVE_MS = 30000;           // our move clock (the pencil game has none) — a timeout draws for you
 const FORFEIT_TIMEOUTS = 3;      // three timeouts in a row forfeit
@@ -1330,38 +1336,42 @@ const RUN = { w:600, h:760, top:64, bx:42, by:112, gap:57, foot:690 };
 /* a private generator seeded from ONE Math.random draw in newRun() */
 function rng32(seed){ let a=seed>>>0; return ()=>{ a=(a+0x6D2B79F5)|0; let t=Math.imul(a^a>>>15,1|a); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
 
-/* ---- geometry: lines and squares --------------------------------------------
-   across line (r,c), r 0..9, c 0..8, joins dot (r,c)-(r,c+1): index r*N+c
-   down line   (r,c), r 0..8, c 0..9, joins dot (r,c)-(r+1,c): index HE + r*DOTS+c
-   square (r,c), r,c 0..8: top = across(r,c), bottom = across(r+1,c),
-                           left = down(r,c),  right = down(r,c+1)                  */
-const SIDES = []; const EDGE_BOXES = [];
-for (let r=0;r<N;r++) for (let c=0;c<N;c++) SIDES.push([r*N+c, (r+1)*N+c, HE+r*DOTS+c, HE+r*DOTS+c+1]);
-for (let e=0;e<EDGES;e++) EDGE_BOXES.push([]);
-SIDES.forEach((sd,b)=>sd.forEach(e=>EDGE_BOXES[e].push(b)));
-function edgeDots(e){ if (e<HE){ const r=(e/N)|0, c=e%N; return [r,c,r,c+1]; } const k=e-HE, r=(k/DOTS)|0, c=k%DOTS; return [r,c,r+1,c]; }
+/* ---- geometry: lines and squares, for a board of D x D dots ------------------
+   across line (r,c) joins dot (r,c)-(r,c+1): index r*N+c
+   down line   (r,c) joins dot (r,c)-(r+1,c): index HE + r*DOTS+c
+   square (r,c): top = across(r,c), bottom = across(r+1,c), left = down(r,c), right = down(r,c+1) */
+function geo(DOTS){
+  const N=DOTS-1, BOXES=N*N, HE=DOTS*N, EDGES=2*HE, SIDES=[], EDGE_BOXES=[];
+  for (let r=0;r<N;r++) for (let c=0;c<N;c++) SIDES.push([r*N+c, (r+1)*N+c, HE+r*DOTS+c, HE+r*DOTS+c+1]);
+  for (let e=0;e<EDGES;e++) EDGE_BOXES.push([]);
+  SIDES.forEach((sd,b)=>sd.forEach(e=>EDGE_BOXES[e].push(b)));
+  const edgeDots=e=>{ if (e<HE){ const r=(e/N)|0, c=e%N; return [r,c,r,c+1]; } const k=e-HE, r=(k/DOTS)|0, c=k%DOTS; return [r,c,r+1,c]; };
+  return { DOTS, N, BOXES, HE, EDGES, SIDES, EDGE_BOXES, edgeDots };
+}
+const FULL = geo(10);            // the Founder's board: 10x10 dots, 180 lines, 81 squares
+const QUICK = geo(6);            // the short one: 6x6 dots, 60 lines, 25 squares
 
-function emptyBoard(){ return { E:new Int8Array(EDGES), O:new Int8Array(BOXES), K:new Int8Array(BOXES) }; }   // K = sides drawn
-function cloneBoard(b){ return { E:b.E.slice(), O:b.O.slice(), K:b.K.slice() }; }
+function emptyBoard(g){ g=g||FULL; return { g, E:new Int8Array(g.EDGES), O:new Int8Array(g.BOXES), K:new Int8Array(g.BOXES) }; }   // K = sides drawn
+function cloneBoard(b){ return { g:b.g, E:b.E.slice(), O:b.O.slice(), K:b.K.slice() }; }
 /* draw line e for `who`: the squares it closed (0, 1 or 2) */
 function mark(b, e, who){
   if (b.E[e]) return -1; b.E[e]=who; let got=0;
-  for (const x of EDGE_BOXES[e]){ if (++b.K[x]===4){ b.O[x]=who; got++; } }
+  for (const x of b.g.EDGE_BOXES[e]){ if (++b.K[x]===4){ b.O[x]=who; got++; } }
   return got;
 }
-const open = b => { const m=[]; for (let e=0;e<EDGES;e++) if (!b.E[e]) m.push(e); return m; };
+const open = b => { const m=[]; for (let e=0;e<b.g.EDGES;e++) if (!b.E[e]) m.push(e); return m; };
 /* a line that closes a square right now */
-const closes = (b,e) => EDGE_BOXES[e].some(x=>b.K[x]===3);
+const closes = (b,e) => b.g.EDGE_BOXES[e].some(x=>b.K[x]===3);
 /* a line that hands the opponent a square (makes some square's 3rd side) */
-const gives = (b,e) => EDGE_BOXES[e].some(x=>b.K[x]===2);
-function owned(b, who){ let n=0; for (let i=0;i<BOXES;i++) if (b.O[i]===who) n++; return n; }
+const gives = (b,e) => b.g.EDGE_BOXES[e].some(x=>b.K[x]===2);
+function owned(b, who){ let n=0; for (let i=0;i<b.g.BOXES;i++) if (b.O[i]===who) n++; return n; }
 
 /* ---- BOT 2969 -----------------------------------------------------------------
    the squares an opponent who takes everything it can would win after line e:
    play e, then close every square that can be closed, one after another */
 function giveaway(b, e){
   const t=cloneBoard(b); mark(t,e,BOT); let n=0;
-  for (;;){ let hit=-1; for (let k=0;k<EDGES;k++) if (!t.E[k] && closes(t,k)){ hit=k; break; }
+  for (;;){ let hit=-1; for (let k=0;k<t.g.EDGES;k++) if (!t.E[k] && closes(t,k)){ hit=k; break; }
     if (hit<0) return n; n+=mark(t,hit,YOU); }
 }
 const pick = (a, rnd) => a[Math.floor(rnd()*a.length)];
@@ -1370,6 +1380,7 @@ const pick = (a, rnd) => a[Math.floor(rnd()*a.length)];
    nothing. Drawing B's far side leaves both for the opponent, who must then open the
    next chain. Worth it only while more than 2 squares remain to be given away. */
 function doubleDeal(b, caps){
+  const { SIDES, EDGE_BOXES } = b.g;
   for (const e of caps){
     const A = EDGE_BOXES[e].find(x=>b.K[x]===3); if (A==null) continue;
     /* e is A's only open side and is shared with B, which has two sides drawn */
@@ -1391,7 +1402,7 @@ function botChoose(b, level, rnd){
     if (!safe.length){
       const left = moves.filter(e=>!closes(b,e));
       const rest = left.length ? Math.min(...left.map(e=>giveaway(b,e))) : 0;
-      const caps2 = caps.filter(e=>EDGE_BOXES[e].some(x=>b.K[x]===3));
+      const caps2 = caps.filter(e=>b.g.EDGE_BOXES[e].some(x=>b.K[x]===3));
       /* only when the capture in hand is the last of the chain and more is still to come */
       if (rest>2 && caps2.length===1){ const f=doubleDeal(b, caps2); if (f>=0) return f; }
     }
@@ -1403,12 +1414,13 @@ function botChoose(b, level, rnd){
 }
 
 /* ---- RUN STATE ------------------------------------------------------------ */
-function newRun(level){
+function newRun(level, quick){
   const seed=Math.floor(Math.random()*4294967296)>>>0;    // the ONLY Math.random draw of a run
   const lv = (level>=0 && level<LEVELS.length) ? level|0 : 0;
-  return { phase:'play', beat:'', level:lv, seed, rnd:rng32(seed), b:emptyBoard(), turn:'you',
+  const g = quick ? QUICK : FULL;
+  return { phase:'play', beat:'', level:lv, quick:!!quick, seed, rnd:rng32(seed), b:emptyBoard(g), turn:'you',
     moveLeft:MOVE_MS, botWait:0, timeouts:0, timeMs:0, score:0, you:0, bot:0, moves:0,
-    last:-1, lastT:-1e9, drawnT:new Float32Array(EDGES).fill(-1e9), wonT:new Float32Array(BOXES).fill(-1e9),
+    last:-1, lastT:-1e9, drawnT:new Float32Array(g.EDGES).fill(-1e9), wonT:new Float32Array(g.BOXES).fill(-1e9),
     msg:'', msgT:0, won:false, endReason:'' };
 }
 function say(s, m, ms){ s.msg=m; s.msgT=ms||2200; }
@@ -1419,16 +1431,16 @@ const yourTurn = s => s.phase==='play' && (s.turn==='you' || (isDuo(s) && s.turn
 function play(s, who, e){
   const got=mark(s.b, e, who); if (got<0) return -1;
   s.moves++; s.last=e; s.drawnT[e]=s.timeMs;
-  if (got) for (const x of EDGE_BOXES[e]) if (s.b.O[x]===who && s.b.K[x]===4 && s.wonT[x]<0) s.wonT[x]=s.timeMs;
+  if (got) for (const x of s.b.g.EDGE_BOXES[e]) if (s.b.O[x]===who && s.b.K[x]===4 && s.wonT[x]<0) s.wonT[x]=s.timeMs;
   s.you=owned(s.b,YOU); s.bot=owned(s.b,BOT); s.score=s.you*BOX_PTS;
-  if (s.you+s.bot===BOXES){ endGame(s); return got; }
+  if (s.you+s.bot===s.b.g.BOXES){ endGame(s); return got; }
   if (!got){ s.turn = who===YOU ? 'bot' : 'you'; }
   if (s.turn==='bot' && !isDuo(s)) s.botWait=BOT_MS; else s.moveLeft=MOVE_MS;
   return got;
 }
 function endGame(s){
   s.turn='';
-  /* 2 players: someone always wins (81 is odd) — the card celebrates; the score is player 1's squares */
+  /* 2 players: someone always wins (81 and 25 are odd) — the card celebrates; the score is player 1's squares */
   if (isDuo(s)){ s.won=true; s.endReason = s.you>s.bot ? 'p1' : 'p2'; s.phase='won'; return; }
   s.won = s.you>s.bot;
   if (s.won){ s.score += LEVELS[s.level].bonus; s.endReason='won'; s.phase='won'; }
@@ -1438,7 +1450,7 @@ function endGame(s){
 /* ---- PLAYER ACTIONS ------------------------------------------------------- */
 function draw(s, e){
   if (!yourTurn(s)) return { ok:false, err:'' };
-  if (!(e>=0 && e<EDGES) || s.b.E[e]) return { ok:false, err:'That line is already drawn' };
+  if (!(e>=0 && e<s.b.g.EDGES) || s.b.E[e]) return { ok:false, err:'That line is already drawn' };
   s.timeouts=0; const got=play(s, s.turn==='you' ? YOU : BOT, e);
   return { ok:true, got };
 }
@@ -1470,8 +1482,8 @@ function stepGame(s, dtMs){
 /* ---- headless export for the gates (skip DOM under Node) ------------------ */
 const HEADLESS = (typeof document === 'undefined');
 if(HEADLESS){
-  module.exports = { CFG, RUN, DUO, isDuo, DOTS, N, BOXES, HE, EDGES, YOU, BOT, LEVELS, MOVE_MS, FORFEIT_TIMEOUTS, BOX_PTS, BOT_MS,
-    SIDES, EDGE_BOXES, edgeDots, newRun, stepGame, draw, botChoose, mark, open, closes, gives, owned, giveaway,
+  module.exports = { CFG, RUN, DUO, isDuo, geo, FULL, QUICK, ...FULL, YOU, BOT, LEVELS, MOVE_MS, FORFEIT_TIMEOUTS, BOX_PTS, BOT_MS,
+    newRun, stepGame, draw, botChoose, mark, open, closes, gives, owned, giveaway,
     emptyBoard, cloneBoard, rng32, doubleDeal };
 }
 
@@ -1482,7 +1494,9 @@ if(!HEADLESS){
   const SS=2; cv.width=RUN.w*SS; cv.height=RUN.h*SS; ctx.setTransform(SS,0,0,SS,0,0);
   const reduce=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   let level=0; try{ const v=+localStorage.getItem('finndots-level'); if (v>=0 && v<LEVELS.length) level=v; }catch(e){}
-  function freshRun(){ try{ if(window.FB_SEED) window.FB_SEED.reseed(); }catch(e){} return newRun(level); }
+  /* the board size: the full 10x10 unless this player chose QUICK. A paid run is always the full board. */
+  let quick=false; try{ quick=localStorage.getItem('finndots-quick')==='1'; }catch(e){}
+  function freshRun(full){ try{ if(window.FB_SEED) window.FB_SEED.reseed(); }catch(e){} return newRun(level, quick && !full); }
   let s=freshRun(), active=true, prevPhase='play';
   const ui={ hover:-1, held:-1 };
 
@@ -1535,7 +1549,7 @@ if(!HEADLESS){
     document.getElementById('overTitle').textContent=verdict();
     document.getElementById('oScore').textContent=String(s.score);
     document.getElementById('oBoxes').textContent=s.you+' to '+s.bot;
-    const lv=document.getElementById('oLevel'); lv.textContent=isDuo(s) ? '2 players' : LEVELS[s.level].name;
+    const lv=document.getElementById('oLevel'); lv.textContent=(isDuo(s) ? '2 players' : LEVELS[s.level].name)+(s.quick ? ' \u00b7 quick board' : '');
     if (lv.previousSibling) lv.previousSibling.textContent=isDuo(s) ? 'Game ' : 'Bot 2969 ';   // in 2 PLAYERS Bot 2969 IS player 1: never "not playing"
     document.getElementById('oTime').textContent=mmss(s.timeMs);
     overO.classList.add('show'); document.getElementById('retryBtn').focus(); }
@@ -1543,7 +1557,10 @@ if(!HEADLESS){
 
   // ---- level buttons: choosing one starts a fresh game at that strength ----
   const lvBtns=[0,1,2,3].map(k=>document.getElementById('lv'+k));
-  function syncLevel(){ lvBtns.forEach((b,k)=>{ if(b){ b.classList.toggle('on', k===s.level); b.setAttribute('aria-pressed', String(k===s.level)); } }); }
+  const szBtns=['szQuick','szFull'].map(k=>document.getElementById(k));
+  function press(b,on){ if(b){ b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); } }
+  function syncLevel(){ lvBtns.forEach((b,k)=>press(b, k===s.level)); szBtns.forEach((b,k)=>press(b, s.quick===(k===0))); }
+  szBtns.forEach((b,k)=>{ if(b) b.addEventListener('click', ()=>{ quick=k===0; try{ localStorage.setItem('finndots-quick', quick?'1':'0'); }catch(e){} restart(); }); });
   lvBtns.forEach((b,k)=>{ if(b) b.addEventListener('click', ()=>{ level=k; try{ localStorage.setItem('finndots-level', String(k)); }catch(e){} restart(); }); });
   syncLevel();
 
@@ -1555,7 +1572,8 @@ if(!HEADLESS){
   /* the colours of each side: in 2 PLAYERS the second side is Bot #1000's green */
   const col2 = () => isDuo(s) ? C.mate : C.bot, fill2 = () => isDuo(s) ? C.mateFill : C.botFill;
   const F='"Plus Jakarta Sans",system-ui,sans-serif', PX='"Jersey 15",system-ui';
-  const G=RUN.gap, BX=RUN.bx, BY=RUN.by;
+  const BX=RUN.bx, BY=RUN.by; let G=RUN.gap;       // both boards fill the same square: fewer dots, wider gaps
+  const fitGap=()=>{ G=RUN.gap*FULL.N/s.b.g.N; }; fitGap();
   const dx=c=>BX+c*G, dy=r=>BY+r*G;
   function rr(x,y,w,h,r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
   function mateBot(x,y,sz){ if (mate.ok && mate.sw){ const k=sz/Math.max(mate.sw,mate.sh);
@@ -1580,19 +1598,20 @@ if(!HEADLESS){
       ctx.fillStyle = duo ? (yourT ? C.you : C.mate) : C.muted; ctx.font='600 11px '+F; ctx.fillText(duo ? (yourT ? 'PLAYER 1\u2019S GO' : 'PLAYER 2\u2019S GO') : 'YOUR GO', RUN.w/2, 52); }
     else if (botT){ ctx.fillStyle=C.bot; ctx.font='18px '+PX; ctx.fillText('THINKING'+'.'.repeat(1+Math.floor(s.timeMs/300)%3), RUN.w/2, 40); }
   }
-  function line(e, col, w){ const [r0,c0,r1,c1]=edgeDots(e); ctx.strokeStyle=col; ctx.lineWidth=w; ctx.lineCap='round';
+  function line(e, col, w){ const [r0,c0,r1,c1]=s.b.g.edgeDots(e); ctx.strokeStyle=col; ctx.lineWidth=w; ctx.lineCap='round';
     ctx.beginPath(); ctx.moveTo(dx(c0),dy(r0)); ctx.lineTo(dx(c1),dy(r1)); ctx.stroke(); }
   function drawBoard(){
+    const { N, BOXES, DOTS } = s.b.g, hs=30*G/RUN.gap, hh=hs/2, mk=Math.round(22*G/RUN.gap)+'px ';
     ctx.fillStyle=C.bg; ctx.fillRect(0,RUN.top,RUN.w,RUN.h-RUN.top);
     /* captured squares: filled in the owner's colour, with a small mark */
     for (let x=0;x<BOXES;x++){ const o=s.b.O[x]; if (!o) continue; const r=(x/N)|0, c=x%N;
       const age=s.timeMs-s.wonT[x], pop = (!reduce && age>=0 && age<300) ? 0.6+0.4*(age/300) : 1;
       const w=(G-6)*pop, x0=dx(c)+G/2-w/2, y0=dy(r)+G/2-w/2;
       ctx.fillStyle = o===YOU ? C.youFill : fill2(); rr(x0,y0,w,w,6); ctx.fill();
-      if (isDuo(s)){ ctx.globalAlpha=0.9; (o===YOU ? heroBot : mateBot)(dx(c)+G/2-15,dy(r)+G/2-15,30); ctx.globalAlpha=1; continue; }
-      if (o===BOT && hero.ok && !isDuo(s)){ ctx.globalAlpha=0.85; heroBot(dx(c)+G/2-15,dy(r)+G/2-15,30); ctx.globalAlpha=1; }
-      else if (o===BOT){ ctx.fillStyle=col2(); ctx.font='22px '+PX; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText('\u25CF', dx(c)+G/2, dy(r)+G/2+1); }
-      else if (o===YOU){ ctx.fillStyle=C.you; ctx.font='22px '+PX; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText('★', dx(c)+G/2, dy(r)+G/2+1); } }
+      if (isDuo(s)){ ctx.globalAlpha=0.9; (o===YOU ? heroBot : mateBot)(dx(c)+G/2-hh,dy(r)+G/2-hh,hs); ctx.globalAlpha=1; continue; }
+      if (o===BOT && hero.ok && !isDuo(s)){ ctx.globalAlpha=0.85; heroBot(dx(c)+G/2-hh,dy(r)+G/2-hh,hs); ctx.globalAlpha=1; }
+      else if (o===BOT){ ctx.fillStyle=col2(); ctx.font=mk+PX; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText('\u25CF', dx(c)+G/2, dy(r)+G/2+1); }
+      else if (o===YOU){ ctx.fillStyle=C.you; ctx.font=mk+PX; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText('★', dx(c)+G/2, dy(r)+G/2+1); } }
     /* faint guides for every undrawn line, so the grid reads as a grid */
     for (let e=0;e<s.b.E.length;e++) if (!s.b.E[e]) line(e, C.grid, 3);
     /* the line the player is about to draw */
@@ -1605,18 +1624,18 @@ if(!HEADLESS){
   }
   function drawFoot(){ const y=RUN.foot;
     ctx.textAlign='center'; ctx.textBaseline='alphabetic'; ctx.fillStyle=C.muted; ctx.font='600 14px '+F;
-    const left=BOXES-s.you-s.bot;
+    const left=s.b.g.BOXES-s.you-s.bot;
     ctx.fillText(left ? left+' squares left · most squares wins · close a square to go again' : 'every square is taken', RUN.w/2, y+20);
     ctx.fillStyle='#fff'; ctx.font='22px '+PX; ctx.fillText('SCORE '+s.score, RUN.w/2, y+52); }
-  function drawMsg(){ const m=s.msg; ctx.font='600 15px '+F; const w=Math.min(RUN.w-24, ctx.measureText(m).width+28), x=(RUN.w-w)/2, y=BY+4*G-17;
+  function drawMsg(){ const m=s.msg; ctx.font='600 15px '+F; const w=Math.min(RUN.w-24, ctx.measureText(m).width+28), x=(RUN.w-w)/2, y=BY+4*RUN.gap-17;
     ctx.fillStyle='rgba(13,17,36,.92)'; rr(x,y,w,34,17); ctx.fill(); ctx.fillStyle='#fff'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText(m, RUN.w/2, y+17, RUN.w-40); }
-  function paint(){ ctx.setTransform(SS,0,0,SS,0,0); drawTop(); drawBoard(); drawFoot(); if (s.msgT>0 && s.msg) drawMsg(); }
+  function paint(){ fitGap(); ctx.setTransform(SS,0,0,SS,0,0); drawTop(); drawBoard(); drawFoot(); if (s.msgT>0 && s.msg) drawMsg(); }
 
   /* ======================= INPUT ======================= */
   function toGame(e){ const r=cv.getBoundingClientRect(); return { x:(e.clientX-r.left)/r.width*RUN.w, y:(e.clientY-r.top)/r.height*RUN.h }; }
   /* the undrawn line whose middle is nearest the touch, within half a gap */
-  function nearest(x,y){ let best=-1, bd=(G*0.55)*(G*0.55);
-    for (let e=0;e<EDGES;e++){ if (s.b.E[e]) continue; const [r0,c0,r1,c1]=edgeDots(e);
+  function nearest(x,y){ fitGap(); let best=-1, bd=(G*0.55)*(G*0.55);
+    for (let e=0;e<s.b.g.EDGES;e++){ if (s.b.E[e]) continue; const [r0,c0,r1,c1]=s.b.g.edgeDots(e);
       const mx=(dx(c0)+dx(c1))/2, my=(dy(r0)+dy(r1))/2, d=(x-mx)*(x-mx)+(y-my)*(y-my); if (d<bd){ bd=d; best=e; } }
     return best; }
   function canAct(){ return active && yourTurn(s) && !rulesO.classList.contains('show'); }
@@ -1636,8 +1655,8 @@ if(!HEADLESS){
   addEventListener('keydown',e=>{ if(e.key==='Escape' && rulesO.classList.contains('show')) closeRules(); });
 
   // ---- engine contract (Paid layer arms/observes a run) ----
-  function startRun(){ s=freshRun(); resetUi(); active=true; prevPhase='play'; rulesO.classList.remove('show'); overO.classList.remove('show'); paidO.classList.remove('show'); syncLevel(); }
-  function idleForPaid(){ s=freshRun(); resetUi(); active=false; }
+  function startRun(){ s=freshRun(true); resetUi(); active=true; prevPhase='play'; rulesO.classList.remove('show'); overO.classList.remove('show'); paidO.classList.remove('show'); syncLevel(); }
+  function idleForPaid(){ s=freshRun(true); resetUi(); active=false; }
   function resumeFree(){ s=freshRun(); resetUi(); active=true; prevPhase='play'; overO.classList.remove('show'); syncLevel(); }
   window.FinndotsEngine = { start:startRun, idle:idleForPaid, resumeFree:resumeFree, state:()=>s };
   function endRun(){ active=false; syncHUD();
