@@ -1729,7 +1729,7 @@ if(!HEADLESS){
   function syncHUD(){ elScore.textContent=pad(s.score,4); elStat1.textContent=mmss(s.moveLeft); }
 
   /* ======================= RENDER ======================= */
-  const C={ bg:'#151a33', grid:'#2a3160', dot:'#e9ecff', you:'#f2a03d', bot:'#7fd3ff', youFill:'rgba(242,160,61,.30)', botFill:'rgba(127,211,255,.26)', muted:'#a9b0cf', ghost:'rgba(255,255,255,.55)', mate:'#7be36a', mateFill:'rgba(123,227,106,.24)' };
+  const C={ bg:'#151a33', grid:'#2a3160', dot:'#e9ecff', you:'#f2a03d', bot:'#7fd3ff', youFill:'rgba(242,160,61,.40)', botFill:'rgba(127,211,255,.34)', muted:'#a9b0cf', ghost:'rgba(255,255,255,.55)', mate:'#7be36a', mateFill:'rgba(123,227,106,.24)' };
   /* the colours of each side: in 2 PLAYERS the second side is Bot #1000's green */
   const col2 = () => isDuo(s) ? C.mate : C.bot, fill2 = () => isDuo(s) ? C.mateFill : C.botFill;
   const F='"Plus Jakarta Sans",system-ui,sans-serif', PX='"Jersey 15",system-ui';
@@ -1747,7 +1747,7 @@ if(!HEADLESS){
     const duo=isDuo(s), yourT=s.phase==='play' && s.turn==='you', botT=s.turn==='bot' && s.phase==='play';
     ctx.fillStyle='#0d1124'; ctx.fillRect(0,0,RUN.w,RUN.top);
     ctx.fillStyle = yourT ? 'rgba(242,160,61,.18)' : 'rgba(0,0,0,0)'; rr(4,4,210,RUN.top-8,10); ctx.fill();
-    if (duo) heroBot(8,8,48); else { ctx.fillStyle=C.you; rr(14,16,32,32,6); ctx.fill(); }
+    if (duo) heroBot(8,8,48); else youBot(9,10,44);
     ctx.textAlign='left'; ctx.textBaseline='alphabetic'; ctx.fillStyle=C.muted; ctx.font='600 12px '+F; ctx.fillText(isDuo(s)?'PLAYER 1 · BOT 2969':'YOU', 56, 25);
     ctx.fillStyle='#fff'; ctx.font='30px '+PX; ctx.fillText(String(s.you), 56, 53);
     ctx.fillStyle = botT ? (duo ? 'rgba(123,227,106,.16)' : 'rgba(127,211,255,.16)') : 'rgba(0,0,0,0)'; rr(RUN.w-214,4,210,RUN.top-8,10); ctx.fill();
@@ -1759,11 +1759,21 @@ if(!HEADLESS){
       ctx.fillStyle = duo ? (yourT ? C.you : C.mate) : C.muted; ctx.font='600 11px '+F; ctx.fillText(duo ? (yourT ? 'PLAYER 1\u2019S GO' : 'PLAYER 2\u2019S GO') : 'YOUR GO', RUN.w/2, 52); }
     else if (botT){ ctx.fillStyle=C.bot; ctx.font='18px '+PX; ctx.fillText('THINKING'+'.'.repeat(1+Math.floor(s.timeMs/300)%3), RUN.w/2, 40); }
   }
+  /* THE LOOK (26 Dec 2026): your squares carry an orange robot, lines glow, the board has depth. Drawing only. */
+  function youBot(x,y,z){ const u=z/30; ctx.save(); ctx.translate(x,y); ctx.scale(u,u); ctx.lineWidth=2; ctx.strokeStyle='#1a1326'; ctx.lineCap='round';
+    ctx.beginPath(); ctx.moveTo(15,8); ctx.lineTo(15,3.5); ctx.stroke(); ctx.fillStyle='#ff8fd0'; ctx.beginPath(); ctx.arc(15,3,2.4,0,7); ctx.fill();
+    ctx.fillStyle='#c9772a'; ctx.fillRect(1.5,13,4,8); ctx.fillRect(24.5,13,4,8);
+    ctx.fillStyle=C.you; rr(4,7,22,20,5); ctx.fill(); ctx.stroke(); ctx.fillStyle='#241a30'; rr(7.5,11,15,8,2.5); ctx.fill();
+    ctx.fillStyle='#8ff0ff'; ctx.fillRect(10,13.2,3,3.6); ctx.fillRect(17,13.2,3,3.6); ctx.fillStyle='#fff'; ctx.fillRect(10,22,10,2.2); ctx.restore(); }
+  let boardBg=null;
+  function board(){ if(!boardBg){ const h=RUN.h-RUN.top; boardBg=ctx.createLinearGradient(0,RUN.top,0,RUN.h); boardBg.addColorStop(0,'#1f2650'); boardBg.addColorStop(.6,'#171c3a'); boardBg.addColorStop(1,'#10142a'); } return boardBg; }
+  function inked(e, col, w){ ctx.save(); ctx.globalAlpha=.30; line(e,col,w+9); ctx.globalAlpha=1; line(e,col,w); ctx.globalAlpha=.55; line(e,'#fff',1.6); ctx.restore(); }
   function line(e, col, w){ const [r0,c0,r1,c1]=s.b.g.edgeDots(e); ctx.strokeStyle=col; ctx.lineWidth=w; ctx.lineCap='round';
     ctx.beginPath(); ctx.moveTo(dx(c0),dy(r0)); ctx.lineTo(dx(c1),dy(r1)); ctx.stroke(); }
   function drawBoard(){
     const { N, BOXES, DOTS } = s.b.g, hs=30*G/RUN.gap, hh=hs/2, mk=Math.round(22*G/RUN.gap)+'px ';
-    ctx.fillStyle=C.bg; ctx.fillRect(0,RUN.top,RUN.w,RUN.h-RUN.top);
+    ctx.fillStyle=board(); ctx.fillRect(0,RUN.top,RUN.w,RUN.h-RUN.top);
+    ctx.fillStyle='rgba(255,255,255,.035)'; for (let r=0;r<N;r++) for (let c=0;c<N;c++) if ((r+c)%2===0) ctx.fillRect(dx(c),dy(r),G,G);
     /* captured squares: filled in the owner's colour, with a small mark */
     for (let x=0;x<BOXES;x++){ const o=s.b.O[x]; if (!o) continue; const r=(x/N)|0, c=x%N;
       const age=s.timeMs-s.wonT[x], pop = (!reduce && age>=0 && age<300) ? 0.6+0.4*(age/300) : 1;
@@ -1772,7 +1782,7 @@ if(!HEADLESS){
       if (isDuo(s)){ ctx.globalAlpha=0.9; (o===YOU ? heroBot : mateBot)(dx(c)+G/2-hh,dy(r)+G/2-hh,hs); ctx.globalAlpha=1; continue; }
       if (o===BOT && hero.ok && !isDuo(s)){ ctx.globalAlpha=0.85; heroBot(dx(c)+G/2-hh,dy(r)+G/2-hh,hs); ctx.globalAlpha=1; }
       else if (o===BOT){ ctx.fillStyle=col2(); ctx.font=mk+PX; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText('\u25CF', dx(c)+G/2, dy(r)+G/2+1); }
-      else if (o===YOU){ ctx.fillStyle=C.you; ctx.font=mk+PX; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText('★', dx(c)+G/2, dy(r)+G/2+1); } }
+      else if (o===YOU) youBot(dx(c)+G/2-hh*1.1,dy(r)+G/2-hh*1.1,hs*1.1); }
     /* faint guides for every undrawn line, so the grid reads as a grid */
     for (let e=0;e<s.b.E.length;e++) if (!s.b.E[e]) line(e, C.grid, 3);
     /* the line the player is about to draw */
@@ -1780,8 +1790,8 @@ if(!HEADLESS){
     if (yourTurn(s) && aim>=0 && !s.b.E[aim]) line(aim, isDuo(s) && s.turn==='bot' ? 'rgba(123,227,106,.65)' : C.ghost, 7);
     for (let e=0;e<s.b.E.length;e++){ const w=s.b.E[e]; if (!w) continue;
       const fresh = e===s.last && s.timeMs-s.drawnT[e]<900;
-      line(e, w===YOU ? C.you : col2(), fresh ? 8 : 6); }
-    ctx.fillStyle=C.dot; for (let r=0;r<DOTS;r++) for (let c=0;c<DOTS;c++){ ctx.beginPath(); ctx.arc(dx(c),dy(r),5.5,0,7); ctx.fill(); }
+      inked(e, w===YOU ? C.you : col2(), fresh ? 10 : 7); }
+    ctx.fillStyle=C.dot; for (let r=0;r<DOTS;r++) for (let c=0;c<DOTS;c++){ ctx.fillStyle='#0b0e1f'; ctx.beginPath(); ctx.arc(dx(c),dy(r)+1.5,7.4,0,7); ctx.fill(); ctx.fillStyle=C.dot; ctx.beginPath(); ctx.arc(dx(c),dy(r),6.2,0,7); ctx.fill(); ctx.fillStyle='#fff'; ctx.beginPath(); ctx.arc(dx(c)-1.6,dy(r)-1.8,2,0,7); ctx.fill(); }
   }
   function drawFoot(){ const y=RUN.foot;
     ctx.textAlign='center'; ctx.textBaseline='alphabetic'; ctx.fillStyle=C.muted; ctx.font='600 14px '+F;
